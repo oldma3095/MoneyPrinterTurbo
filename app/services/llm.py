@@ -733,6 +733,47 @@ def _generate_response(
 
             return _normalize_text_response(payload.get("result"), llm_provider)
 
+        if adapter == "agy":
+            # 本地 AGY（Antigravity CLI）通过本机已登录的 `agy` 二进制以无头模式
+            # 执行文本生成，不依赖 API Key。固定在空临时目录运行并明确禁止工具
+            # 调用，避免项目文件或插件干扰脚本和关键词生成。
+            from app.services import agy_cli
+
+            try:
+                timeout_seconds = agy_cli.coerce_timeout(
+                    extra_values.get("timeout"),
+                    config_key=provider.config_key("timeout"),
+                )
+            except ValueError as timeout_error:
+                raise ValueError(f"{llm_provider}: {timeout_error}") from None
+            if request_timeout is not None:
+                timeout_seconds = min(timeout_seconds, request_timeout)
+
+            configured_cli = (extra_values.get("cli_path") or "").strip()
+            wrapped_prompt = (
+                f"{CLAUDE_CODE_SYSTEM_PROMPT}\n"
+                "Do not invoke any tools, shell commands, or browser actions. "
+                "Reply with plain text only.\n\n"
+                f"{prompt}"
+            )
+            with tempfile.TemporaryDirectory() as work_dir:
+                try:
+                    cli_result = agy_cli.run_headless(
+                        wrapped_prompt,
+                        cli_path=configured_cli,
+                        config_key=provider.config_key("cli_path"),
+                        model=model_name,
+                        timeout=timeout_seconds,
+                        cwd=work_dir,
+                        allow_tools=False,
+                    )
+                except agy_cli.AgyCLIError as cli_error:
+                    raise Exception(
+                        f"[{llm_provider}] {cli_error}"
+                    ) from None
+
+            return _normalize_text_response(cli_result.text, llm_provider)
+
         if adapter == "kimi_code":
             # Kimi 订阅（Plus+ 的 Kimi Code 权益）不签发按量 API Key，鉴权由
             # OAuth 设备授权完成：WebUI 引导用户在浏览器里一键确认，本地保存

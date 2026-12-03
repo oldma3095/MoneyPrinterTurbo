@@ -27,9 +27,11 @@ from PIL import Image, UnidentifiedImageError
 from app.config import config
 from app.models.schema import ImageMotion, MaterialInfo, VideoAspect, VideoConcatMode
 from app.services import (
+    agy_image,
     aigei,
     codex_image,
     generation_progress,
+    google_flow,
     infistar_video,
     jalapeno_video,
     material_cache,
@@ -84,6 +86,10 @@ class UseAPIImageMaterialError(OpenAIImagePaidResultError):
     def __init__(self, message: str, task_id: str = ""):
         super().__init__(message)
         self.task_id = task_id
+
+
+class AgyImageMaterialError(OpenAIImagePaidResultError):
+    """Stop the local AGY Nano Banana image loop cleanly on CLI/image failure."""
 
 
 class CodexImageMaterialError(OpenAIImagePaidResultError):
@@ -2011,6 +2017,36 @@ def generate_images_useapi(
     return [item]
 
 
+def generate_images_agy(
+    search_term: str,
+    minimum_duration: int,
+    video_aspect: VideoAspect = VideoAspect.portrait,
+    save_dir: str = "",
+) -> List[MaterialInfo]:
+    """Generate one Nano Banana image via local `agy` CLI for a script segment."""
+    aspect = VideoAspect(video_aspect)
+    generation_progress.submitting("agy_image")
+    try:
+        image_path, width, height = agy_image.generate_image(
+            search_term=search_term,
+            video_aspect=aspect,
+            save_dir=save_dir,
+        )
+    except agy_image.AgyImageError as exc:
+        raise AgyImageMaterialError(str(exc)) from exc
+
+    item = MaterialInfo()
+    item.provider = "agy_image"
+    item.url = image_path
+    item.duration = max(int(minimum_duration), 1)
+    item.source_info = {
+        "provider": "agy_image",
+        "search_term": search_term,
+        "rendition": {"width": width, "height": height},
+    }
+    return [item]
+
+
 def _render_openai_image_video(
     image_path: str, clip_duration: int, image_motion: ImageMotion = ImageMotion.zoom
 ) -> str:
@@ -2718,6 +2754,17 @@ def download_videos(
             max_clip_duration=max_clip_duration,
             material_directory=material_directory,
         )
+    if source == "google_flow":
+        # Google Flow Web 通过本机 agy + chrome-devtools 驱动真实浏览器在用户
+        # 自己的 Google 账号下逐段生成视频，凑够配音所需时长后立即停止。
+        return _download_videos_google_flow_on_demand(
+            task_id=task_id,
+            search_terms=search_terms,
+            video_aspect=video_aspect,
+            audio_duration=audio_duration,
+            max_clip_duration=max_clip_duration,
+            material_directory=material_directory,
+        )
     if source == "metaso_minimax":
         # 秘塔 MiniMax 同样按远端异步任务计费。它与火山方舟的请求体相似，
         # 但任务查询路径和响应结构不同，因此只共享本地按需生成语义，不复用
@@ -2730,7 +2777,7 @@ def download_videos(
             max_clip_duration=max_clip_duration,
             material_directory=material_directory,
         )
-    if source in {"openai_image", "codex_image", "useapi_image"}:
+    if source in {"openai_image", "codex_image", "useapi_image", "agy_image"}:
         # 与 WaveSpeed 相同的按需付费语义：文生图按张计费，逐段生成、凑够
         # 所需时长立即停止。生成结果是一次性的本地图片文件，也不参与 24
         # 小时搜索缓存——缓存会让不同任务反复拿到同一张图。
@@ -2744,6 +2791,11 @@ def download_videos(
         elif source == "useapi_image":
             image_options = {
                 "image_generator": generate_images_useapi,
+                "provider": source,
+            }
+        elif source == "agy_image":
+            image_options = {
+                "image_generator": generate_images_agy,
                 "provider": source,
             }
         return _download_videos_openai_image_on_demand(
@@ -3460,6 +3512,93 @@ def _download_videos_useapi_on_demand(
 
     logger.success(f"generated and downloaded {len(video_paths)} useapi.net videos")
     _persist_material_sources(task_id, material_sources)
+    return video_paths
+
+
+def _download_videos_google_flow_on_demand(
+    *,
+    task_id: str,
+    search_terms: List[str],
+    video_aspect: VideoAspect,
+    audio_duration: float,
+    max_clip_duration: int,
+    material_directory: str,
+) -> List[str]:
+    """Generate Google Flow (Web) clips sequentially until audio_duration is covered."""
+    video_paths: List[str] = []
+    material_sources: list[dict[str, Any]] = []
+
+    try:
+        required_duration = float(audio_duration)
+    except (TypeError, ValueError) as exc:
+        raise google_flow.GoogleFlowError(
+            "google_flow audio duration must be a finite number"
+        ) from exc
+    if not math.isfinite(required_duration):
+        raise google_flow.GoogleFlowError(
+            "google_flow audio duration must be a finite number"
+        )
+    if required_duration <= 0:
+        logger.warning(
+            "skip google_flow generation because required audio duration is "
+            f"not positive: duration={required_duration}"
+        )
+        _persist_material_sources(task_id, material_sources)
+        return video_paths
+
+    try:
+        clip_duration = int(max_clip_duration)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise google_flow.GoogleFlowError(
+            "google_flow clip duration must be a positive integer"
+        ) from exc
+    if clip_duration <= 0:
+        raise google_flow.GoogleFlowError(
+            "google_flow clip duration must be a positive integer"
+        )
+
+    if not material_directory:
+        material_directory = utils.task_dir(task_id)
+
+    total_duration = 0.0
+    try:
+        for search_term in search_terms:
+            generation_progress.submitting("google_flow")
+            item = google_flow.generate_video(
+                search_term=search_term,
+                video_aspect=video_aspect,
+                output_dir=material_directory,
+            )
+            saved_video_path = str(item.url or "").strip()
+            if not saved_video_path or not os.path.isfile(saved_video_path):
+                raise google_flow.GoogleFlowError(
+                    "google_flow did not produce a readable video file"
+                )
+            logger.info(f"google_flow video saved: {saved_video_path}")
+            video_paths.append(saved_video_path)
+            try:
+                material_sources.append(_material_source_record(item, saved_video_path))
+            except Exception as source_error:
+                logger.warning(
+                    "failed to prepare generated material source record: "
+                    f"provider=google_flow, error={type(source_error).__name__}, "
+                    f"detail={source_error}"
+                )
+            actual_duration = float(item.duration or 0.0)
+            if not math.isfinite(actual_duration) or actual_duration <= 0:
+                actual_duration = _get_downloaded_video_duration(saved_video_path)
+            total_duration += min(clip_duration, actual_duration)
+            if total_duration >= required_duration:
+                logger.info(
+                    "generated google_flow materials cover the required duration; "
+                    f"stop submitting clips: generated={total_duration:.1f}s, "
+                    f"required={required_duration:.1f}s"
+                )
+                break
+    finally:
+        _persist_material_sources(task_id, material_sources)
+
+    logger.success(f"generated and saved {len(video_paths)} google_flow videos")
     return video_paths
 
 

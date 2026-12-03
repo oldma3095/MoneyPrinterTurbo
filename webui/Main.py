@@ -49,8 +49,10 @@ from app.models.schema import (
 from app.services import bgm as bgm_service
 from app.services import material_upload as material_upload_service
 from app.services import (
+    agy_image,
     aigei,
     cache_manager,
+    google_flow,
     llm,
     loomloom,
     material,
@@ -153,8 +155,9 @@ VIDEO_SOURCE_GROUPS = {
         "wavespeed",
         "muapi",
         "useapi",
+        "google_flow",
     ),
-    "ai_image": ("openai_image", "codex_image", "useapi_image"),
+    "ai_image": ("openai_image", "codex_image", "useapi_image", "agy_image"),
     "local": ("local",),
 }
 # Upload-Post 的 API Key 与发布用户分别在两个页面管理，并且发布用户名称
@@ -789,6 +792,7 @@ def _initialize_session_state():
         "metaso_minimax_confirm_charge": False,
         "muapi_confirm_charge": False,
         "useapi_confirm_charge": False,
+        "google_flow_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。
         "loomloom_video_scene_count": _saved_ui_number(
             "loomloom_video_scene_count",
@@ -3465,9 +3469,11 @@ def _material_provider_labels():
         "wavespeed": tr("WaveSpeed AI Video"),
         "muapi": tr("MuAPI AI Video"),
         "useapi": tr("useapi.net AI Video"),
+        "google_flow": tr("Google Flow (Web)"),
         "openai_image": tr("OpenAI Compatible Text-to-Image"),
         "codex_image": tr("codex.image.label"),
         "useapi_image": tr("useapi.net Nano Banana Images"),
+        "agy_image": tr("AGY Nano Banana Images"),
         "local": tr("Local file"),
     }
 
@@ -4173,6 +4179,107 @@ def _render_material_provider_settings(provider):
         )
         _set_runtime_config("app", "useapi_video_model", useapi_model)
         _render_useapi_quality_settings(useapi_model)
+    elif provider == "google_flow":
+        st.markdown(f"**{tr('Google Flow (Web)')}**")
+        st.caption(tr("Google Flow (Web) Help"))
+        google_flow_url = st.text_input(
+            tr("Google Flow URL"),
+            value=str(app_settings.get("google_flow_url", "") or google_flow.DEFAULT_URL),
+            placeholder=google_flow.DEFAULT_URL,
+            help=tr("Google Flow URL Help"),
+            key="google_flow_url_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "google_flow_url",
+                "google_flow_url_input",
+                lambda value: value.strip() or google_flow.DEFAULT_URL,
+            ),
+        )
+        _set_runtime_config(
+            "app",
+            "google_flow_url",
+            google_flow_url.strip() or google_flow.DEFAULT_URL,
+        )
+        google_flow_model = st.text_input(
+            tr("Google Flow Model"),
+            value=str(app_settings.get("google_flow_model", "") or ""),
+            placeholder="Veo 3.1 Fast",
+            help=tr("Google Flow Model Help"),
+            key="google_flow_model_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "google_flow_model",
+                "google_flow_model_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "google_flow_model", google_flow_model.strip())
+        google_flow_cli_path = st.text_input(
+            tr("Google Flow CLI Path"),
+            value=str(app_settings.get("google_flow_cli_path", "") or ""),
+            placeholder="agy",
+            help=tr("Google Flow CLI Path Help"),
+            key="google_flow_cli_path_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "google_flow_cli_path",
+                "google_flow_cli_path_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "google_flow_cli_path", google_flow_cli_path.strip())
+        google_flow_download_dir = st.text_input(
+            tr("Google Flow Download Directory"),
+            value=str(app_settings.get("google_flow_download_dir", "") or ""),
+            placeholder="~/Downloads",
+            help=tr("Google Flow Download Directory Help"),
+            key="google_flow_download_dir_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "google_flow_download_dir",
+                "google_flow_download_dir_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config(
+            "app", "google_flow_download_dir", google_flow_download_dir.strip()
+        )
+        google_flow_prompt_template = st.text_input(
+            tr("Google Flow Prompt Template"),
+            value=str(app_settings.get("google_flow_prompt_template", "") or ""),
+            placeholder="cinematic video of {term}, smooth camera motion",
+            help=tr("Google Flow Prompt Template Help"),
+            key="google_flow_prompt_template_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "google_flow_prompt_template",
+                "google_flow_prompt_template_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config(
+            "app", "google_flow_prompt_template", google_flow_prompt_template.strip()
+        )
+        google_flow_timeout = st.text_input(
+            tr("Google Flow Timeout"),
+            value=str(app_settings.get("google_flow_timeout") or "600"),
+            placeholder="600",
+            key="google_flow_timeout_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "google_flow_timeout",
+                "google_flow_timeout_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "google_flow_timeout", google_flow_timeout.strip())
+        st.caption(tr("Google Flow Linux Setup Caption"))
     elif provider == "useapi_image":
         st.markdown(f"**{tr('useapi.net Nano Banana Images')}**")
         st.caption(tr("useapi.net Nano Banana Images Help"))
@@ -4193,6 +4300,70 @@ def _render_material_provider_settings(provider):
             ),
         )
         _set_runtime_config("app", "useapi_image_model", useapi_image_model)
+    elif provider == "agy_image":
+        st.markdown(f"**{tr('AGY Nano Banana Images')}**")
+        st.caption(tr("AGY Nano Banana Images Help"))
+        agy_image_cli_path = st.text_input(
+            tr("AGY Image CLI Path"),
+            value=str(app_settings.get("agy_image_cli_path", "") or ""),
+            placeholder="agy",
+            help=tr("AGY Image CLI Path Help"),
+            key="agy_image_cli_path_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "agy_image_cli_path",
+                "agy_image_cli_path_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "agy_image_cli_path", agy_image_cli_path.strip())
+        agy_image_model = st.text_input(
+            tr("AGY Image Model Hint"),
+            value=str(app_settings.get("agy_image_model_name", "") or ""),
+            placeholder="nano-banana-2",
+            help=tr("AGY Image Model Hint Help"),
+            key="agy_image_model_name_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "agy_image_model_name",
+                "agy_image_model_name_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "agy_image_model_name", agy_image_model.strip())
+        agy_image_prompt_template = st.text_input(
+            tr("AGY Image Prompt Template"),
+            value=str(app_settings.get("agy_image_prompt_template", "") or ""),
+            placeholder="cinematic photo of {term}, high detail",
+            help=tr("AGY Image Prompt Template Help"),
+            key="agy_image_prompt_template_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "agy_image_prompt_template",
+                "agy_image_prompt_template_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config(
+            "app", "agy_image_prompt_template", agy_image_prompt_template.strip()
+        )
+        agy_image_timeout = st.text_input(
+            tr("AGY Image Timeout"),
+            value=str(app_settings.get("agy_image_timeout") or "300"),
+            placeholder="300",
+            key="agy_image_timeout_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "agy_image_timeout",
+                "agy_image_timeout_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "agy_image_timeout", agy_image_timeout.strip())
     elif provider == "codex_image":
         st.markdown(f"**{tr('codex.image.label')}**")
         st.caption(tr("codex.image.help"))
@@ -6299,8 +6470,12 @@ def _render_video_settings(panel, params):
                 st.caption(tr("MuAPI AI Video Help"))
             if params.video_source == "useapi":
                 st.caption(tr("useapi.net AI Video Help"))
+            if params.video_source == "google_flow":
+                st.caption(tr("Google Flow (Web) Help"))
             if params.video_source == "useapi_image":
                 st.caption(tr("useapi.net Nano Banana Images Help"))
+            if params.video_source == "agy_image":
+                st.caption(tr("AGY Nano Banana Images Help"))
             if params.video_source == "local":
                 # Streamlit 的文件类型校验对扩展名大小写敏感，这里同时放行大小写两种形式。
                 local_file_types = sorted(
@@ -6445,7 +6620,7 @@ def _render_video_settings(panel, params):
             )
 
             if params.video_source in {
-                "local", "openai_image", "codex_image", "useapi_image"
+                "local", "openai_image", "codex_image", "useapi_image", "agy_image"
             }:
                 image_motion_labels = {
                     ImageMotion.static.value: tr("Static Image"),
@@ -6632,6 +6807,8 @@ def _render_video_settings(panel, params):
                 _render_useapi_video_settings(
                     params, _useapi_model_label(_useapi_selected_model())
                 )
+            if params.video_source == "google_flow":
+                _render_google_flow_video_settings(params)
             if params.video_source == "useapi_image" and useapi.image_spends_credits(
                 _useapi_selected_image_model()
             ):
@@ -7028,6 +7205,29 @@ def _render_useapi_video_settings(params, model):
         tr("Confirm useapi.net Charge"),
         key="useapi_confirm_charge",
         help=tr("Confirm useapi.net Charge Help"),
+    )
+
+
+def _render_google_flow_video_settings(params):
+    """Show an estimated clip count and require consent to spend Google AI credits."""
+    clip_duration = max(int(params.video_clip_duration or 1), 1)
+    video_count = max(int(params.video_count or 1), 1)
+    if estimated_range := _estimate_voiceover_duration_range(
+        str(params.video_script or ""), params.voice_rate
+    ):
+        min_clips = max(math.ceil(estimated_range[0] * video_count / clip_duration), 1)
+        max_clips = max(
+            math.ceil(estimated_range[1] * video_count / clip_duration), min_clips
+        )
+        st.warning(
+            tr("Google Flow Billing Notice").format(min=min_clips, max=max_clips)
+        )
+    else:
+        st.warning(tr("Google Flow Billing Notice Without Script"))
+    st.checkbox(
+        tr("Confirm Google Flow Charge"),
+        key="google_flow_confirm_charge",
+        help=tr("Confirm Google Flow Charge Help"),
     )
 
 
@@ -9571,6 +9771,30 @@ def _render_generation_controls(
                 _remove_active_generation_task(task_id)
                 st.error(tr(error.key).format(**error.params))
                 st.stop()
+
+        if params.video_source == "google_flow":
+            gf_snapshot = config.snapshot_config_with_pending(config.app)
+            if not google_flow.is_enabled(gf_snapshot):
+                _remove_active_generation_task(task_id)
+                st.error(tr("Please Configure Google Flow"))
+                st.stop()
+            try:
+                google_flow.check_aspect(params.video_aspect)
+            except google_flow.GoogleFlowError as error:
+                _remove_active_generation_task(task_id)
+                st.error(str(error))
+                st.stop()
+            if not st.session_state.get("google_flow_confirm_charge", False):
+                _remove_active_generation_task(task_id)
+                st.error(tr("Confirm Google Flow Charge Required"))
+                st.stop()
+
+        if params.video_source == "agy_image" and not agy_image.is_enabled(
+            config.snapshot_config_with_pending(config.app)
+        ):
+            _remove_active_generation_task(task_id)
+            st.error(tr("Please Configure the AGY Image Source"))
+            st.stop()
 
         if params.video_source == "openai_image" and not material.is_openai_image_enabled(
             config.snapshot_config_with_pending(config.app)

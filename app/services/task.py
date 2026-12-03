@@ -20,11 +20,13 @@ from app.models import const
 from app.models.schema import VideoConcatMode, VideoParams
 from app.services import bgm as bgm_service
 from app.services import (
+    agy_image,
     aigei,
     codex_image,
     codex_oauth,
     elevenlabs_music,
     generation_progress,
+    google_flow,
     infistar_video,
     jalapeno_video,
     llm,
@@ -112,8 +114,8 @@ _VIDEO_MUSIC_PROVIDERS = {
 _SUPPORTED_VIDEO_SOURCES = frozenset({
     "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
     "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
-    "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
-    "jalapeno",
+    "google_flow", "loomloom", "openai_image", "codex_image", "useapi_image",
+    "agy_image", "infistar", "jalapeno",
 })
 
 
@@ -1058,6 +1060,9 @@ def get_video_materials(
                 details=details,
             )
             return None
+        except google_flow.GoogleFlowError as exc:
+            _mark_task_failed(task_id, "materials", str(exc))
+            return None
         if not downloaded_videos:
             _mark_task_failed(
                 task_id,
@@ -1808,6 +1813,19 @@ def _run_pipeline(
         except useapi.UseAPIError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at in {"materials", "video"} and params.video_source == "google_flow":
+        snapshot = config.snapshot_config_with_pending(config.app)
+        try:
+            if not google_flow.is_enabled(snapshot):
+                raise google_flow.GoogleFlowError(
+                    "Google Flow (Web) video generation requires the local `agy` "
+                    "CLI and a valid google_flow_url in config.toml"
+                )
+            google_flow.check_aspect(params.video_aspect)
+            google_flow.configured_timeout(snapshot)
+        except (google_flow.GoogleFlowError, ValueError) as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at in {"materials", "video"} and params.video_source == "useapi_image":
         try:
             if not useapi.is_enabled():
@@ -1816,6 +1834,20 @@ def _run_pipeline(
                 )
             useapi.image_model_id()
         except useapi.UseAPIError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "agy_image":
+        snapshot = config.snapshot_config_with_pending(config.app)
+        if not agy_image.is_enabled(snapshot):
+            return _mark_task_failed(
+                task_id,
+                "preflight",
+                "Local AGY Nano Banana image generation requires the `agy` CLI "
+                "(install `agy` in PATH or set agy_image_cli_path in config.toml)",
+            )
+        try:
+            agy_image.configured_timeout(snapshot)
+        except ValueError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (

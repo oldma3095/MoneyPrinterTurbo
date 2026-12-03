@@ -50,9 +50,11 @@ _CLI_VIDEO_SOURCES = (
     "metaso_minimax",
     "muapi",
     "useapi",
+    "google_flow",
     "openai_image",
     "codex_image",
     "useapi_image",
+    "agy_image",
     "local",
 )
 
@@ -445,6 +447,15 @@ Batch manifests:
             "your own Google AI plan, Kling AI account or Dreamina account; "
             "required with --video-source useapi, and with useapi_image when "
             "useapi_image_model is a Kling model, for materials or video output"
+        ),
+    )
+    material_group.add_argument(
+        "--confirm-google-flow-charge",
+        action="store_true",
+        help=(
+            "confirm that Google Flow (Web) video generation spends credits on "
+            "your signed-in Google AI account; required with "
+            "--video-source google_flow for materials or video output"
         ),
     )
 
@@ -840,6 +851,15 @@ Batch manifests:
     ):
         parser.error(
             "--confirm-useapi-charge is required with --video-source useapi"
+        )
+    if (
+        not args.batch_file
+        and args.video_source == "google_flow"
+        and stage_requires_materials
+        and not args.confirm_google_flow_charge
+    ):
+        parser.error(
+            "--confirm-google-flow-charge is required with --video-source google_flow"
         )
     if (
         not args.batch_file
@@ -1267,6 +1287,7 @@ def _validate_batch_task_params(
     infistar_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
+    google_flow_charge_confirmed: bool = False,
     aigei_charge_confirmed: bool = False,
 ) -> None:
     if not params.video_subject.strip() and not params.video_script.strip():
@@ -1348,6 +1369,14 @@ def _validate_batch_task_params(
     ):
         raise ValueError(
             "--confirm-useapi-charge is required for useapi.net video generation"
+        )
+    if (
+        params.video_source == "google_flow"
+        and stop_at in {"materials", "video"}
+        and not google_flow_charge_confirmed
+    ):
+        raise ValueError(
+            "--confirm-google-flow-charge is required for Google Flow (Web) video generation"
         )
     if (
         params.video_source == "useapi_image"
@@ -1494,6 +1523,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 infistar_charge_confirmed=args.confirm_infistar_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,
+                google_flow_charge_confirmed=args.confirm_google_flow_charge,
                 aigei_charge_confirmed=args.confirm_aigei_charge,
             )
         except (TypeError, ValueError) as exc:

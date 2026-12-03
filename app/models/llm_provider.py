@@ -652,7 +652,25 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://inference-api.worldrouter.ai/v1",
         model_docs_url="https://www.worldrouter.ai/models",
     ),
+    LLMProviderSpec(
+        "opencode_go",
+        "OpenCode Go",
+        api_key_url="https://opencode.ai/",
+        default_model="deepseek-v4-pro",
+        default_base_url="https://opencode.ai/zen/go/v1",
+        model_docs_url="https://opencode.ai/docs/",
+    ),
     # 本地部署与通用网关
+    LLMProviderSpec(
+        "custom_openai",
+        "Custom OpenAI-Compatible",
+        api_key_url="https://platform.openai.com/docs/api-reference",
+        default_model="",
+        default_base_url="",
+        requires_api_key=True,
+        requires_base_url=True,
+        requires_model_name=True,
+    ),
     LLMProviderSpec(
         "ollama",
         "Ollama",
@@ -673,6 +691,22 @@ LLM_PROVIDER_REGISTRY = (
         requires_model_name=False,
         extra_fields=(
             LLMProviderField("cli_path", "Claude CLI Path"),
+            LLMProviderField("timeout", "Timeout (seconds)", default_value="300"),
+        ),
+    ),
+    # 本地 AGY（Antigravity CLI）通过本机已登录的 `agy` 命令以无头模式执行，
+    # 不需要 API Key 和 Base URL；模型名留空时沿用 CLI 默认模型。
+    LLMProviderSpec(
+        "agy",
+        "Local AGY (Antigravity CLI)",
+        adapter="agy",
+        requires_api_key=False,
+        show_api_key=False,
+        requires_base_url=False,
+        show_base_url=False,
+        requires_model_name=False,
+        extra_fields=(
+            LLMProviderField("cli_path", "AGY CLI Path"),
             LLMProviderField("timeout", "Timeout (seconds)", default_value="300"),
         ),
     ),

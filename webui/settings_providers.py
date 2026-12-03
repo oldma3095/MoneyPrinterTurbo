@@ -10,7 +10,10 @@ import shutil
 from app.config import config
 from app.models.llm_provider import LLM_PROVIDER_REGISTRY
 from app.services import (
+    agy_cli,
+    agy_image,
     aigei,
+    google_flow,
     infistar_video,
     jalapeno_video,
     loomloom,
@@ -63,6 +66,11 @@ def configured_llm_providers(settings, oauth_status):
                 _text(settings.get(provider.config_key("cli_path")))
             ):
                 continue
+        elif provider.provider_id == "agy":
+            if not agy_cli.is_cli_available(
+                _text(settings.get(provider.config_key("cli_path")))
+            ):
+                continue
         elif not provider.requires_api_key and not (
             key
             or (saved_model and saved_model != provider.default_model)
@@ -105,7 +113,9 @@ def configured_material_providers(settings, groups, codex_connected=False):
             "jalapeno": jalapeno_video.is_enabled(settings),
             "muapi": muapi.is_enabled(settings),
             "useapi": useapi.is_enabled(settings),
+            "google_flow": google_flow.is_enabled(settings),
             "useapi_image": useapi.is_enabled(settings),
+            "agy_image": agy_image.is_enabled(settings),
             "openai_image": material.is_openai_image_enabled(settings),
             "codex_image": bool(
                 codex_connected and _text(settings.get("codex_image_model_name"))

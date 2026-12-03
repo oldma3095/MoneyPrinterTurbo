@@ -31,9 +31,11 @@ FIELDS = {
     "wavespeed": ("ai_video", "wavespeed_api_keys_input"),
     "muapi": ("ai_video", "muapi_api_key_input"),
     "useapi": ("ai_video", "useapi_api_token_input"),
+    "google_flow": ("ai_video", "google_flow_url_input"),
     "openai_image": ("ai_image", "openai_image_base_url_input"),
     "codex_image": ("ai_image", "codex_image_timeout_input"),
     "useapi_image": ("ai_image", "useapi_image_api_token_input"),
+    "agy_image": ("ai_image", "agy_image_cli_path_input"),
 }
 
 
@@ -149,9 +151,11 @@ PROVIDER_LABELS = {
     "wavespeed": "WaveSpeed AI Video",
     "muapi": "MuAPI AI Video",
     "useapi": "useapi.net AI Video",
+    "google_flow": "Google Flow (Web)",
     "openai_image": "OpenAI Compatible Text-to-Image",
     "codex_image": "codex.image.label",
     "useapi_image": "useapi.net Nano Banana Images",
+    "agy_image": "AGY Nano Banana Images",
 }
 
 

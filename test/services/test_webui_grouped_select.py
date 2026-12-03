@@ -201,9 +201,11 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "wavespeed",
             "muapi",
             "useapi",
+            "google_flow",
             "openai_image",
             "codex_image",
             "useapi_image",
+            "agy_image",
             "local",
         ]
 

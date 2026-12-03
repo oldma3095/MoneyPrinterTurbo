@@ -38,6 +38,7 @@ SUPPORTED_SOURCES = {
     "metaso_minimax",
     "muapi",
     "useapi",
+    "google_flow",
     "infistar",
     "jalapeno",
     # Keep this list aligned with ``_CLI_VIDEO_SOURCES`` in cli.py. A source that
@@ -45,6 +46,7 @@ SUPPORTED_SOURCES = {
     "openai_image",
     "codex_image",
     "useapi_image",
+    "agy_image",
     "local",
 }
 VOLCENGINE_ARK_API_KEY_URL = (
@@ -96,7 +98,13 @@ RECOMMENDED_LLM_PROVIDERS = {
 # ``app/models/llm_provider.py``; asking the user for a key that the provider
 # never reads leaves the Skill stuck.
 KEYLESS_LLM_PROVIDERS = {
-    "ollama", "litellm", "claude_code", "kimi_code", "openai_codex", "openai_chatgpt"
+    "ollama",
+    "litellm",
+    "claude_code",
+    "agy",
+    "kimi_code",
+    "openai_codex",
+    "openai_chatgpt",
 }
 CUSTOM_OPENAI_PROVIDER = "oneapi"
 
